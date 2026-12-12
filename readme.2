@@ -1,0 +1,21 @@
+# NewsBot Intelligence System 2.0
+
+## Overview
+NewsBot Intelligence System 2.0 combines multilingual query translation, filtered news retrieval (`ArticleId`, `content`, `category`, `clean_content`, `sentiment_compound`, `nmf_topic`), multi-turn follow-up context, and unified system orchestration over a 1,490-article news dataset.
+
+## Dataset & Evaluation Snapshot
+* **Total Articles:** 1,490
+* **Categories:** `sport` (346), `business` (336), `politics` (274), `entertainment` (273), `tech` (261)
+* **Sentiment Breakdown (`sentiment_compound`):** Positive (`> 0.05`: 1,052), Negative (`< -0.05`: 427), Neutral (`-0.05` to `0.05`: 11)
+* **NMF Topics:** Topic 5 (356), Topic 1 (352), Topic 3 (277), Topic 2 (261), Topic 4 (244)
+
+## Key Components
+* **`MultilingualProcessor`:** Detects input language and translates non-English queries to English, falling back from `GoogleTranslator` to `MyMemoryTranslator` with locale code mapping (`_to_locale()`, e.g., `es` -> `es-ES`, `fr` -> `fr-FR`, `en` -> `en-US`) on rate limits.
+* **`ConversationalInterface`:** Parses intent and filters (`category`, `sentiment`, `keyword`), filters question/filler stopwords, and preserves follow-up context across turns.
+* **`NewsBotSystem`:** Coordinates input validation, language routing, query execution, and automated smoke tests (`empty_query`, `category_sentiment`, `follow_up`, `no_match`).
+
+## Known Failures & Limitations
+* **Rate limits & fallback failures:** Shared environments can trigger `429 Too Many Requests` on `GoogleTranslator`; if both `GoogleTranslator` and `MyMemoryTranslator` fail, translation returns `translated: False` and leaves the query untranslated.
+* **Short-text language detection:** Short non-English phrases (such as `"noticias de negocios negativas"`) can misclassify language (`langdetect`) even when translation succeeds.
+* **Neutral sentiment sparsity:** Only 11 of 1,490 articles fall in the neutral compound range, and over 70% score positive.
+* **Scope:** Smoke tests verify functional behavior rather than held-out classifier accuracy or topic coherence metrics.
