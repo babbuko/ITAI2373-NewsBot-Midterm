@@ -1,0 +1,73 @@
+1. New Analysis Cell (Prediction Confidence & NMF Topic Modeling)
+Added predict_with_confidence(): Extended the LinearSVC baseline classifier by extracting its decision_function margin score and converting it into a normalized 0–1 confidence indicator so predictions show model certainty alongside the category label.
+
+Added NMF Topic Modeling: Fitted a 5-component Non-Negative Matrix Factorization (NMF) model on the X_tfidf matrix to uncover 5 distinct topic clusters matching the news beats (Politics, Sport, Tech, Entertainment, and Business) and assigned each article its dominant nmf_topic label in df.
+
+2. Text-Cleaning Update (Filtering Out "said")
+Expanded Custom Stop Words: Updated stop_words in the preprocessing cell (clean_text_pipeline) with stop_words.update({'said', 'say', 'says'}) to strip repetitive reporting/attribution filler from cleaned article tokens.
+
+3 .Refreshed Downstream Features & Topics: Re-ran the preprocessing cell, TfidfVectorizer, and NMF model so "said" is excluded from the TF-IDF vocabulary and top topic keywords.
+Entity Relationships (Co-Occurrence Analysis)
+Filtered Target Entity Types: Narrowed sample_df["extracted_entities"] down to people (PERSON), organizations (ORG), and geopolitical locations (GPE), excluding DATE and MONEY tags.
+
+Normalized & Deduplicated per Article: Standardized entity casing with .strip().title() and converted each article's entities into a sorted unique set so repeated mentions in the same story only count once per pair.
+
+Generated Co-Occurrence Counts: Used itertools.combinations and collections.Counter to tally how many articles each entity pair shared and displayed the top 12 pairs in a summary DataFrame (top_pairs).
+4. Extractive Article Summarizer (summarize_article)
+Sentence Segmentation: Used nltk.sent_tokenize to split raw article text into individual candidate sentences while filtering out short fragments (len <= 10).
+
+TF-IDF Sentence Scoring: Cleaned and vectorized each sentence using clean_text_pipeline and the existing tfidf vectorizer, summing word weights per sentence and normalizing by np.sqrt(word_counts) so longer sentences do not automatically outscore concise ones.
+
+5.Similar Article Recommender (find_similar_articles)
+Query Vectorization: Cleaned and transformed the target article text with clean_text_pipeline and the existing tfidf vectorizer so it shares the exact feature space as X_tfidf.
+
+Cosine Similarity Ranking: Computed pairwise cosine_similarity between the query vector and all 1,490 BBC News rows in X_tfidf, sorting indices from highest to lowest similarity score.
+
+Self-Match Filtering & Output Formatting: Excluded exact self-matches (similarity >= 0.999) so existing dataset articles recommend distinct related stories, returning the top top_n matches in a structured DataFrame (index, category, similarity, and preview).
+
+Order-Preserving Selection: Selected the top num_sentences highest-scoring indices and sorted them back into original document order so the extracted summary reads naturally.
+
+5.Unified newsbot_analyze_v2() PipelineClassification & Margin Reporting: Predicted article category via LinearSVC.predict, extracted the decision_function margin (signed distance from the hyperplane), and paired it with a logistic/sigmoid readout as an uncalibrated relative confidence indicator.Topic, Sentiment & Linguistic Extraction: Retrieved the top nmf_model topic index, VADER polarity_scores (compound, pos, neu, neg), filtered named entities (PERSON, ORG, GPE), and subject-verb-object (SVO) triples (extract_svo_triples) from nlp(article_text).   Integrated Summary & Recommendations: Connected summarize_article() and find_similar_articles() inside one function call that prints a full report and returns a structured dictionary of results.
+
+6.Upgrade Log — Multilingual Intelligence (MultilingualProcessor)
+Fixed fallback locale codes: Mapped 2-letter codes (es, fr, en, etc.) to MyMemoryTranslator locale tags (es-ES, fr-FR, en-US) via _to_locale() when GoogleTranslator hits TooManyRequests.
+
+Verified behavior: Non-English inputs translate cleanly to English (translated: True) and fall back safely with error reporting if both services fail.
+
+7,What Worked vs. What Failed
+What Worked
+Multilingual translation (MultilingualProcessor): Added a MyMemoryTranslator fallback with _to_locale() mapping (es → es-ES, fr → fr-FR, en → en-US) when GoogleTranslator hits rate limits; Spanish and French test inputs both returned translated: True with English output.
+
+Dataframe query & sentiment filtering (ConversationalInterface): Wired directly to ArticleId, content, category, and sentiment_compound (> 0.05 positive, < -0.05 negative, between -0.05 and 0.05 neutral).
+
+Follow-up context & stopword fix: Carried prior filters (category, sentiment) forward on follow-up turns ("what about positive ones") and removed filler/question words (what, about, etc.) so keyword stays None when no real search term is given.
+
+Failures & Edge Cases Encountered
+Google Translate 429 Too Many Requests: Shared notebook/cloud IPs hit Google's free endpoint rate limit on back-to-back calls, returning translated: False with a 429 server error before the fallback was added.
+
+Fallback locale code mismatch: On the first MyMemoryTranslator run, passing 2-letter codes (es, fr) instead of locale tags (es-ES, fr-FR) failed with No support for the provided language.
+
+Question words treated as keywords: "what about positive ones" initially set 'keyword': 'what' until question/filler words were added to the stopword set.
+
+Remaining edge cases to watch:
+
+If both GoogleTranslator and MyMemoryTranslator fail or time out, translate_text returns translated: False and keeps the original text with an error message.
+
+If a category or sentiment filter has zero matches in df, results comes back empty ([]) with "No matching articles found for those filters."
+
+If a user asks to summarize or find similar articles without a summarize_fn / similar_fn or prior results in memory, it falls back to standard search/filter output rather than generating a summary.
+
+8. What Worked vs. What Failed
+What Worked
+Unified orchestration (NewsBotSystem): Routed empty inputs to a clean empty_input status, detected language and translated non-English queries into English before calling ConversationalInterface.respond(), and attached detected_language and routed_query to the output.
+
+Smoke test suite (run_smoke_tests()): All four assertions (empty_query, category_sentiment, follow_up, no_match) returned True in one run.
+
+Foreign query translation & filtering: "noticias de negocios negativas" translated to 'negative business news' and matched the 122 negative business articles in df.
+
+Failures & Edge Cases Encountered
+Short-text language detection ambiguity: "noticias de negocios negativas" returned 'detected_language': 'pt' instead of 'es' because short phrases with shared Spanish/Portuguese cognates trip up langdetect, even though translation to English still succeeded.
+
+Untranslated fallback on dual translator failure: If both GoogleTranslator and MyMemoryTranslator fail or rate-limit (translated: False), active_query remains in the original language, which can miss matches against English content text.
+
+Smoke tests vs. quantitative metrics: The current run_smoke_tests() checks pass/fail behavior rather than precision/recall, classification accuracy, or topic-coherence scores.
